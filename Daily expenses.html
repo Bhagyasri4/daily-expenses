@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily expenses</title>
+<meta name="claude:search" content="A daily expense tracker for phones. Add an amount in rupees with a category and note, see totals, set a monthly budget, view spending by category with a pie chart, search, edit and delete entries. Styled like a bank passbook.">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9f0ee;--card:#fbfdfc;--ink:#10302f;--mute:#52706d;--line:#b9cfca;--main:#0d5c55;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1b1b;--card:#152726;--ink:#e3f1ee;--mute:#93b0ac;--line:#2d4a47;--main:#6fd0c0;--on:#08201d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1b1b;--card:#152726;--ink:#e3f1ee;--mute:#93b0ac;--line:#2d4a47;--main:#6fd0c0;--on:#08201d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Anek Latin",system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px 16px}
+h1{font-size:1rem;margin:0;color:var(--mute)}
+#today{font-size:3.2rem;font-weight:800;line-height:1.1}
+#month{color:var(--mute);margin-bottom:18px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;width:100%;min-width:0}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.full{grid-column:1/-1}
+.add{background:var(--main);color:var(--on);border:0;font-weight:600}
+ul{list-style:none;padding:0;margin:20px 0;background:var(--card);border-radius:8px}
+li{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+small{display:block;color:var(--mute)}
+li button{width:auto;padding:4px 10px}
+h2{font-size:1rem;margin:18px 0 8px}
+.bar{height:8px;background:var(--main);border-radius:4px;margin-bottom:8px}
+progress{width:100%;accent-color:var(--main)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Spent today</h1>
+<div id="today"></div>
+<div id="month"></div>
+<div class="row"><label>Month<input id="pick" type="month"></label><label>Budget ₹<input id="budget" type="number" inputmode="decimal" min="0" placeholder="Not set"></label></div>
+<form id="f">
+<input id="amt" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Amount ₹" aria-label="Amount" required>
+<select id="cat" aria-label="Category"><option>Food</option><option>Travel</option><option>Groceries</option><option>Bills</option><option>Shopping</option><option>Health</option><option>Other</option></select>
+<select id="pay" class="full" aria-label="Paid by"><option>UPI</option><option>Cash</option><option>Card</option></select>
+<input id="note" class="full" placeholder="Note (optional)" aria-label="Note">
+<input id="date" class="full" type="date" aria-label="Date" required>
+<button id="go" class="add full">Add expense</button>
+</form>
+<h2>By category</h2>
+<div id="cats"></div>
+<input id="q" type="search" placeholder="Search this month" aria-label="Search">
+<ul id="list"></ul>
+<h2>Spending chart</h2>
+<div id="pie" role="img" aria-label="Pie chart of spending by category" style="width:220px;height:220px;border-radius:50%;margin:auto"></div>
+<div id="legend" style="margin-top:12px"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const day=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const rs=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+let items=[],editing=null,budget=0;
+try{budget=+localStorage.getItem('budget')||0}catch(e){}
+try{items=JSON.parse(localStorage.getItem('expenses'))||[]}catch(e){}
+function save(){try{localStorage.setItem('expenses',JSON.stringify(items))}catch(e){}}
+function draw(){
+  const t=day(),sum=a=>a.reduce((s,x)=>s+x.amt,0);
+  $('today').textContent=rs(sum(items.filter(x=>x.date===t)));
+  const m=$('pick').value||t.slice(0,7),inMonth=items.filter(x=>x.date.startsWith(m)),total=sum(inMonth);
+  $('month').textContent=(m===t.slice(0,7)?'This month: ':m+': ')+rs(total)+(budget?(total>budget?', over budget by '+rs(total-budget):', '+rs(budget-total)+' left'):'');
+  if(budget){const p=document.createElement('progress');p.max=budget;p.value=total;$('month').append(p)}
+  const by={};inMonth.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.amt);
+  $('cats').replaceChildren(...Object.entries(by).sort((a,b)=>b[1]-a[1]).flatMap(([c,v])=>{const l=document.createElement('div'),b=document.createElement('div');l.textContent=c+': '+rs(v);b.className='bar';b.style.width=v/total*100+'%';return[l,b]}));
+  const colors={Food:'#e8833a',Travel:'#3b7dd8',Groceries:'#3f9e58',Bills:'#c94a5a',Shopping:'#8a63c9',Health:'#14a3a8',Other:'#8b8f94'};
+  let at=0;
+  const slices=Object.entries(by).map(([c,v])=>`${colors[c]} ${at}% ${at+=v/total*100}%`);
+  $('pie').style.background=slices.length?`conic-gradient(${slices})`:'var(--line)';
+  $('legend').replaceChildren(...Object.entries(by).map(([c,v])=>{const l=document.createElement('div'),s=document.createElement('span');s.style.cssText='display:inline-block;width:12px;height:12px;margin-right:8px;background:'+colors[c];l.append(s,c+': '+rs(v)+' ('+Math.round(v/total*100)+'%)');return l}));
+  if(!slices.length)$('legend').textContent='Nothing to chart for this month yet.';
+  const q=$('q').value.toLowerCase(),shown=inMonth.filter(x=>(x.note+' '+x.cat+' '+(x.pay||'')).toLowerCase().includes(q));
+  $('list').replaceChildren(...shown.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(x=>{
+    const li=document.createElement('li'),d=document.createElement('div'),s=document.createElement('small'),a=document.createElement('b'),del=document.createElement('button');
+    d.textContent=x.note||x.cat;s.textContent=[x.cat,x.pay,x.date].filter(Boolean).join(', ');
+    d.onclick=()=>{editing=x.id;for(const k of['amt','cat','note','date'])$(k).value=x[k];$('pay').value=x.pay||'UPI';$('go').textContent='Save changes';$('amt').focus()};d.append(s);
+    a.textContent=rs(x.amt);del.textContent='×';del.setAttribute('aria-label','Delete');
+    del.onclick=()=>{if(del.textContent==='×'){del.textContent='Delete?';return}items=items.filter(y=>y.id!==x.id);save();draw()};
+    li.append(d,a,del);return li;
+  }));
+  if(!shown.length){const li=document.createElement('li');li.textContent='No matching expenses. Add one above.';$('list').append(li)}
+}
+$('date').value=day();
+$('f').onsubmit=e=>{e.preventDefault();const x={id:editing||Date.now(),amt:+$('amt').value,cat:$('cat').value,pay:$('pay').value,note:$('note').value.trim(),date:$('date').value};items=items.filter(y=>y.id!==x.id).concat(x);editing=null;$('go').textContent='Add expense';$('pick').value=x.date.slice(0,7);save();$('amt').value=$('note').value='';draw()};
+$('pick').value=day().slice(0,7);$('budget').value=budget||'';
+$('pick').onchange=$('q').oninput=draw;
+$('budget').onchange=()=>{budget=+$('budget').value||0;try{localStorage.setItem('budget',budget)}catch(e){}draw()};
+draw();
+</script>
+</body>
+</html>
